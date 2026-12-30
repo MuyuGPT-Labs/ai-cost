@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 订阅成本计算器 · 月付、每 30 天与年付 | MuyuGPT Labs</title>
+<meta name="description" content="比较两份 AI 会员报价，按汇率、手续费和实际扣款次数计算首笔、365 天现金支出及预算余额。离线可用。">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:970px;padding:5vw 20px;background:#f3f6f3;color:#132d2a;font:16px/1.65 system-ui,sans-serif}header{font-weight:750;letter-spacing:.06em}i{display:inline-block;width:11px;height:11px;background:#21cd92;border-radius:50%}h1{font-size:clamp(26px,5vw,43px);line-height:1.25;margin:28px 0 12px;letter-spacing:-.04em}p{margin:8px 0 20px;color:#47645e}main,section{display:grid;gap:16px;grid-template-columns:1fr 1fr}article{background:white;border-radius:20px;border:1px solid #d9e6de;padding:22px;min-width:0}h2{margin:0 0 15px;font-size:21px}label{display:block;font-size:14px;min-width:0}input,select,button{border:1px solid #bfcfc9;font:inherit;font-size:16px;padding:10px;border-radius:9px;background:white;color:inherit;display:block;width:100%;margin-top:5px}output{display:block;margin-top:20px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}strong{display:block;font-size:29px;color:#056849}aside{background:#102f2c;color:white;border-radius:16px;padding:20px;margin:20px 0;font-weight:bold}button{width:auto;cursor:pointer}a{color:#00664b}summary{cursor:pointer;font-weight:650}footer{margin:26px 0} @media(max-width:680px){main{grid-template-columns:1fr}article{padding:16px}section{gap:12px}}
+</style>
+<header><i></i> MuyuGPT Labs　/　费用工具</header>
+<h1>两份报价，一年实际付多少？</h1>
+<p>按今天首次付款、连续 365 天估算。示例数字不代表任何产品售价。数据仅在本页计算。</p>
+<form id="panel">
+<label>每个方案的年度预算（人民币元）<input name="budget" type="number" min="0" max="1000000000" step="0.01" required value="1800" style="max-width:240px"></label><br>
+<main></main>
+<aside aria-live="polite"></aside>
+<button type="reset">恢复示例</button>
+</form>
+<template>
+<article>
+<h2></h2>
+<section>
+<label>每期含税金额<input type="number" min="0" max="10000000" step="0.01" value="20" required></label>
+<label>计费周期<select><option value="12">每月</option><option value="13">每 30 天</option><option value="1">每年</option></select></label>
+<label>每单位折合人民币<input type="number" min="0.000001" max="10000" step="any" value="7.2" required></label>
+<label>手续费率（%）<input type="number" min="0" max="100" step="any" value="2" required></label>
+<label>每期固定费（元）<input type="number" min="0" max="10000000" step="0.01" value="0" required></label>
+</section>
+<output></output>
+</article>
+</template>
+<footer>
+<details open><summary>为什么每 30 天要算 13 笔？</summary><p>首笔在第 1 天，随后为第 31、61 天……第 361 天。最后一笔覆盖了部分次年服务。这里比较现金支出，未按使用天数摊销。月付按 12 笔，年付按 1 笔估算。</p></details>
+<details><summary>汇率与手续费怎么填？</summary><p>人民币报价填 1。若银行已将手续费计入汇率，请把对应手续费填 0。每笔先计算含税金额 × 汇率 ×（1 + 手续费率 ÷ 100）+ 固定费，四舍五入至分，再乘扣款次数。假定全年价格与汇率不变，不含试用和退款。</p></details>
+<a href="https://github.com/MuyuGPT-Labs/ai-cost">源码与算例</a>　·　<a href="https://github.com/MuyuGPT-Labs/chatgpt-recharge-guide">订阅核验指南</a>
+</footer>
+<script>
+const form=document.querySelector('form');
+const cards=['A','B'].map((name,i)=>{
+  const card=document.querySelector('template').content.firstElementChild.cloneNode(true);
+  card.querySelector('h2').textContent='方案 '+name;
+  card.querySelectorAll('option')[i].defaultSelected=true;
+  form.querySelector('main').append(card);
+  return card;
+});
+const money=cents=>'¥'+(cents/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function update(){
+  const result=form.querySelector('aside');
+  const budget=Math.round(Number(form.elements.budget.value)*100);
+  const totals=cards.map(card=>{
+    const out=card.querySelector('output');
+    out.replaceChildren();
+    if(!form.matches(':valid'))return null;
+    const [price,n,rate,fee,fixed]=Array.from(card.querySelectorAll('input,select'),el=>Number(el.value));
+    const each=Math.round((price*rate*(1+fee/100)+fixed)*100+1e-7);
+    const total=each*n;
+    const big=document.createElement('strong');
+    big.textContent=money(total);
+    out.append('每笔 '+money(each)+' × '+n+' 次',big,total>budget?'超出预算 '+money(total-budget):'预算剩余 '+money(budget-total));
+    return total;
+  });
+  const [a,b]=totals;
+  result.textContent=a===null?'请填完整。金额须非负、汇率须大于零、手续费率为 0 至 100%。':a===b?'两份方案全年支出相同。':'方案 '+(a<b?'A':'B')+' 全年少付 '+money(Math.abs(a-b));
+}
+form.addEventListener('input',update);
+form.addEventListener('reset',()=>setTimeout(update,0));
+form.addEventListener('submit',e=>e.preventDefault());
+update();
+</script>
+</html>
